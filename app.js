@@ -9345,8 +9345,8 @@ La filosofía de diseño se centra en resolver un problema específico de manera
     // Generate appType
     const appTypeResult = generateAppType(category, description);
     
-    // Generate flows
-    const flows = generateFlows(name, category);
+    // Generate flows (pasa la descripción para generación específica al proyecto)
+    const flows = generateFlows(name, category, appTypeResult, description);
     
     // Generate tokens
     const tokens = {
@@ -10321,64 +10321,531 @@ function generateDynamicScreenNames(name, category) {
 }
 
 // ====================
+// FEATURE DETECTION FROM DESCRIPTION
+// ====================
+function detectFeaturesFromDescription(description, category) {
+    const desc = description.toLowerCase();
+    const has = (...words) => words.some(w => desc.includes(w));
+
+    const catalog = [
+        { id: 'payments',      priority: 10, detect: () => has('pago', 'cobro', 'transacción', 'transferencia', 'billetera', 'tarjeta', 'saldo', 'factura', 'cobrar') },
+        { id: 'cart',          priority: 10, detect: () => has('carrito', 'tienda', 'compra', 'checkout', 'producto', 'catálogo', 'venta') },
+        { id: 'maps',          priority: 9,  detect: () => has('mapa', 'ubicación', 'geolocalización', 'gps', 'localiz', 'rutas', 'cercano', 'zona') },
+        { id: 'calendar',      priority: 9,  detect: () => has('calendario', 'cita', 'reserva', 'agenda', 'horario', 'turno', 'evento', 'programar') },
+        { id: 'kanban',        priority: 9,  detect: () => has('kanban', 'tablero', 'sprint', 'scrum', 'flujo de trabajo', 'columna', 'estado de tarea') },
+        { id: 'chat',          priority: 8,  detect: () => has('chat', 'mensaje', 'conversación', 'comunicación', 'mensajería') },
+        { id: 'video',         priority: 8,  detect: () => has('video', 'streaming', 'reproducir', 'película', 'serie', 'multimedia', 'transmisión') },
+        { id: 'photos',        priority: 7,  detect: () => has('foto', 'imagen', 'galería', 'cámara', 'álbum', 'fotográf') },
+        { id: 'delivery',      priority: 8,  detect: () => has('entrega', 'delivery', 'envío', 'seguimiento', 'tracking', 'mensajero', 'repartidor') },
+        { id: 'analytics',     priority: 7,  detect: () => has('estadístic', 'analítica', 'métrica', 'gráfico', 'informe', 'reporte', 'dashboard') },
+        { id: 'gamification',  priority: 7,  detect: () => has('gamificación', 'puntos', 'logro', 'insignia', 'nivel', 'recompensa', 'desafío', 'ranking') },
+        { id: 'scanner',       priority: 7,  detect: () => has('escaner', 'escanear', 'qr', 'barcode', 'lector', 'código') },
+        { id: 'team',          priority: 7,  detect: () => has('equipo', 'colaboración', 'compañero', 'miembro', 'organización', 'colega') },
+        { id: 'reviews',       priority: 6,  detect: () => has('reseña', 'calificación', 'rating', 'valoración', 'opinión', 'comentario', 'estrella') },
+        { id: 'subscription',  priority: 6,  detect: () => has('suscripción', 'membresía', 'plan', 'premium', 'freemium') },
+        { id: 'ai',            priority: 7,  detect: () => has('inteligencia artificial', ' ia ', 'recomendación', 'personalizado', 'automático', 'predicci', 'machine learning') },
+        { id: 'reports',       priority: 6,  detect: () => has('reporte', 'informe', 'exportar', 'pdf', 'excel', 'csv') },
+        { id: 'notifications', priority: 5,  detect: () => has('notificación', 'alerta', 'aviso', 'recordatorio') },
+        { id: 'social',        priority: 7,  detect: () => has('seguidor', 'publicación', 'like', 'compartir', 'perfil público', 'red social', 'influencer') },
+        { id: 'timetracking',  priority: 8,  detect: () => has('tiempo', 'horas', 'cronómetro', 'jornada', 'registro de tiempo', 'time tracking') },
+        { id: 'inventory',     priority: 8,  detect: () => has('inventario', 'stock', 'almacén', 'bodega', 'existencia') },
+        { id: 'appointments',  priority: 9,  detect: () => has('cita', 'turno', 'consulta', 'appointment', 'disponibilidad') },
+    ];
+
+    const detected = [];
+    catalog.forEach(f => {
+        if (f.detect()) detected.push({ id: f.id, priority: f.priority });
+    });
+    detected.sort((a, b) => b.priority - a.priority);
+    return detected;
+}
+
+function extractMainEntity(description, category) {
+    const desc = description.toLowerCase();
+    const entityMap = [
+        { words: ['tarea', 'task'],                         entity: { singular: 'tarea',       plural: 'tareas',        verb: 'gestionar', action: 'crear' } },
+        { words: ['proyecto', 'project'],                   entity: { singular: 'proyecto',    plural: 'proyectos',     verb: 'gestionar', action: 'crear' } },
+        { words: ['producto', 'artículo'],                  entity: { singular: 'producto',    plural: 'productos',     verb: 'vender',    action: 'publicar' } },
+        { words: ['cita', 'turno', 'appointment'],          entity: { singular: 'cita',        plural: 'citas',         verb: 'agendar',   action: 'reservar' } },
+        { words: ['paciente'],                              entity: { singular: 'paciente',    plural: 'pacientes',     verb: 'atender',   action: 'registrar' } },
+        { words: ['estudiante', 'alumno'],                  entity: { singular: 'estudiante',  plural: 'estudiantes',   verb: 'gestionar', action: 'inscribir' } },
+        { words: ['curso', 'lección', 'clase'],             entity: { singular: 'curso',       plural: 'cursos',        verb: 'estudiar',  action: 'completar' } },
+        { words: ['evento', 'event'],                       entity: { singular: 'evento',      plural: 'eventos',       verb: 'organizar', action: 'crear' } },
+        { words: ['pedido', 'orden', 'order'],              entity: { singular: 'pedido',      plural: 'pedidos',       verb: 'procesar',  action: 'realizar' } },
+        { words: ['receta', 'recipe'],                      entity: { singular: 'receta',      plural: 'recetas',       verb: 'explorar',  action: 'guardar' } },
+        { words: ['ejercicio', 'rutina', 'workout'],        entity: { singular: 'ejercicio',   plural: 'ejercicios',    verb: 'entrenar',  action: 'registrar' } },
+        { words: ['propiedad', 'inmueble', 'departamento'], entity: { singular: 'propiedad',   plural: 'propiedades',   verb: 'buscar',    action: 'listar' } },
+        { words: ['candidato', 'empleo', 'vacante'],        entity: { singular: 'candidato',   plural: 'candidatos',    verb: 'evaluar',   action: 'postular' } },
+        { words: ['vehículo', 'auto', 'carro', 'moto'],    entity: { singular: 'vehículo',    plural: 'vehículos',     verb: 'gestionar', action: 'registrar' } },
+        { words: ['gasto', 'presupuesto', 'egreso'],        entity: { singular: 'gasto',       plural: 'gastos',        verb: 'controlar', action: 'registrar' } },
+        { words: ['inventario', 'stock'],                   entity: { singular: 'producto',    plural: 'inventario',    verb: 'controlar', action: 'actualizar' } },
+        { words: ['mascota', 'animal', 'veterinar'],        entity: { singular: 'mascota',     plural: 'mascotas',      verb: 'cuidar',    action: 'registrar' } },
+        { words: ['contacto', 'cliente', 'lead'],           entity: { singular: 'contacto',    plural: 'contactos',     verb: 'gestionar', action: 'agregar' } },
+        { words: ['reserva', 'booking'],                    entity: { singular: 'reserva',     plural: 'reservas',      verb: 'reservar',  action: 'crear' } },
+        { words: ['nota', 'apunte', 'documento'],           entity: { singular: 'nota',        plural: 'notas',         verb: 'organizar', action: 'crear' } },
+        { words: ['transacción', 'pago', 'cobro'],          entity: { singular: 'transacción', plural: 'transacciones', verb: 'registrar', action: 'crear' } },
+        { words: ['publicación', 'post', 'contenido'],      entity: { singular: 'publicación', plural: 'publicaciones', verb: 'publicar',  action: 'crear' } },
+    ];
+
+    for (const { words, entity } of entityMap) {
+        if (words.some(w => desc.includes(w))) return entity;
+    }
+
+    const categoryDefaults = {
+        fintech:     { singular: 'transacción',  plural: 'transacciones',  verb: 'registrar', action: 'crear' },
+        healthtech:  { singular: 'consulta',     plural: 'consultas',      verb: 'agendar',   action: 'programar' },
+        edtech:      { singular: 'curso',        plural: 'cursos',         verb: 'estudiar',  action: 'completar' },
+        ecommerce:   { singular: 'producto',     plural: 'productos',      verb: 'comprar',   action: 'adquirir' },
+        social:      { singular: 'publicación',  plural: 'publicaciones',  verb: 'publicar',  action: 'crear' },
+        productivity:{ singular: 'tarea',        plural: 'tareas',         verb: 'gestionar', action: 'completar' },
+        entertainment:{ singular: 'contenido',  plural: 'contenidos',     verb: 'consumir',  action: 'ver' },
+        travel:      { singular: 'viaje',        plural: 'viajes',         verb: 'reservar',  action: 'planear' },
+        food:        { singular: 'pedido',       plural: 'pedidos',        verb: 'ordenar',   action: 'realizar' },
+        other:       { singular: 'elemento',     plural: 'elementos',      verb: 'gestionar', action: 'crear' },
+    };
+    return categoryDefaults[category] || categoryDefaults.other;
+}
+
+function generateDescriptionDrivenFlows(name, category, description) {
+    const features = detectFeaturesFromDescription(description, category);
+    const entity = extractMainEntity(description, category);
+    const featureIds = new Set(features.map(f => f.id));
+    const has = (id) => featureIds.has(id);
+    const E = entity; // shorthand
+
+    // ── MVP: siempre 5-7 pantallas con el flujo mínimo viable ──────────────
+    const mvp = [
+        {
+            screen: `Carga Inicial - ${name}`,
+            description: `Pantalla de arranque con identidad visual de ${name}`,
+            elements: [`Logo animado de ${name}`, 'Indicador de carga', 'Verificación de sesión activa'],
+            context: 'Primera impresión - Sin navegación'
+        },
+        {
+            screen: `Bienvenida - ${name}`,
+            description: `Presentación del valor de ${name} en 3 pasos visuales`,
+            elements: [
+                `Slide 1: El problema que resuelve ${name}`,
+                'Slide 2: Cómo funciona paso a paso',
+                `Slide 3: Empieza gratis con ${name}`,
+                'Indicadores de progreso', 'Botón Saltar'
+            ],
+            context: 'Educación - El usuario entiende el valor antes de registrarse'
+        },
+        {
+            screen: 'Inicio de Sesión / Registro',
+            description: `Autenticación para acceder a ${name}`,
+            elements: ['Registro con correo', 'Inicio de sesión', 'Recuperar contraseña', 'Acceso con Google/Apple', 'Términos y privacidad'],
+            context: 'Autenticación - Sin navegación principal visible'
+        },
+    ];
+
+    // Pantalla principal según el tipo de app detectado
+    if (has('kanban')) {
+        mvp.push({
+            screen: `Tablero de ${capitalizeFirst(E.plural)} - ${name}`,
+            description: `Vista kanban con ${E.plural} organizados por estado`,
+            elements: [`Columnas: Pendiente / En progreso / Completado`, `Tarjetas de ${E.plural}`, 'Filtro por responsable', `Botón "+ ${capitalizeFirst(E.singular)}"`, 'Navegación inferior'],
+            context: 'Pantalla principal - Flujo de trabajo visual'
+        });
+    } else if (has('maps')) {
+        mvp.push({
+            screen: `Mapa Principal - ${name}`,
+            description: `Mapa interactivo con ${E.plural} cercanos al usuario`,
+            elements: ['Mapa interactivo', `Marcadores de ${E.plural}`, 'Búsqueda por zona', 'Mi ubicación', 'Lista alternativa'],
+            context: 'Pantalla principal - Descubrimiento geográfico'
+        });
+    } else if (has('calendar') || has('appointments')) {
+        mvp.push({
+            screen: `Agenda - ${name}`,
+            description: `Vista de calendario con ${E.plural} programados`,
+            elements: ['Calendario mensual/semanal', `Indicadores de ${E.plural}`, `Botón nueva ${E.singular}`, 'Próximos eventos', 'Cambiar vista'],
+            context: 'Pantalla principal - Gestión de tiempo'
+        });
+    } else if (has('cart')) {
+        mvp.push({
+            screen: `Catálogo - ${name}`,
+            description: `Exploración de ${E.plural} disponibles para comprar`,
+            elements: [`Grid de ${E.plural}`, 'Búsqueda rápida', 'Filtros de categoría', 'Badge de carrito', 'Destacados y ofertas'],
+            context: 'Pantalla principal - Exploración de productos'
+        });
+    } else if (has('analytics')) {
+        mvp.push({
+            screen: `Panel de Control - ${name}`,
+            description: `Resumen ejecutivo con las métricas más importantes de ${name}`,
+            elements: [`KPIs principales`, 'Gráfico de tendencia semanal', `Últimos ${E.plural}`, 'Acciones rápidas', 'Navegación inferior'],
+            context: 'Pantalla principal - Centro de métricas'
+        });
+    } else {
+        mvp.push({
+            screen: `Inicio - ${name}`,
+            description: `Hub central con acceso a las funciones principales de ${name}`,
+            elements: [`Resumen de ${E.plural} recientes`, 'Acciones rápidas', 'Estado general', 'Navegación inferior', 'Bienvenida personalizada'],
+            context: `Pantalla principal - Centro de operaciones`
+        });
+    }
+
+    // Lista del objeto principal
+    mvp.push({
+        screen: `Mis ${capitalizeFirst(E.plural)} - ${name}`,
+        description: `Listado completo de todos los ${E.plural} del usuario`,
+        elements: [`Listado de ${E.plural}`, 'Búsqueda rápida', 'Filtros básicos', `Botón "${capitalizeFirst(E.action)} ${E.singular}"`, 'Ordenar por fecha/estado'],
+        context: `Gestión - Listado principal de ${E.plural}`
+    });
+
+    // Pantalla de creación o detalle según el flujo
+    if (has('cart') || has('payments')) {
+        mvp.push({
+            screen: `Detalle de ${capitalizeFirst(E.singular)} - ${name}`,
+            description: `Información completa del ${E.singular} seleccionado`,
+            elements: ['Imagen/Media principal', `Datos del ${E.singular}`, 'Precio y disponibilidad', 'Botón principal de acción', 'Descripción detallada'],
+            context: `Detalle - Vista enfocada en un ${E.singular}`
+        });
+    } else {
+        mvp.push({
+            screen: `${capitalizeFirst(E.action)} ${capitalizeFirst(E.singular)} - ${name}`,
+            description: `Formulario para registrar un nuevo ${E.singular} en ${name}`,
+            elements: [`Campos del ${E.singular}`, 'Validación en tiempo real', 'Adjuntar archivo', 'Guardar borrador', 'Confirmar y guardar'],
+            context: `Creación - Entrada de datos principal`
+        });
+    }
+
+    // ── INTERMEDIATE: pantallas específicas a los features detectados ──────
+    const intermediate = [];
+
+    if (has('payments') && !has('cart')) {
+        intermediate.push({
+            screen: `Realizar Pago - ${name}`,
+            description: `Flujo completo para ejecutar un pago desde ${name}`,
+            elements: ['Monto y concepto', 'Seleccionar método de pago', 'Resumen antes de confirmar', 'Autenticación biométrica', 'Comprobante descargable'],
+            context: 'Acción crítica - Flujo de pago seguro'
+        });
+        intermediate.push({
+            screen: `Historial de Transacciones - ${name}`,
+            description: 'Registro completo de todos los movimientos',
+            elements: ['Lista cronológica de movimientos', 'Filtro por fecha y tipo', 'Búsqueda por monto/concepto', 'Exportar a CSV/PDF', 'Balance acumulado'],
+            context: 'Historial - Control financiero completo'
+        });
+    }
+
+    if (has('cart')) {
+        intermediate.push({
+            screen: `Carrito de Compras - ${name}`,
+            description: 'Gestión de productos seleccionados antes del pago',
+            elements: [`Lista de ${E.plural} en carrito`, 'Cambiar cantidades', 'Precio por ítem y total', 'Cupón de descuento', 'Continuar al pago'],
+            context: 'Conversión - Paso previo al checkout'
+        });
+        intermediate.push({
+            screen: `Proceso de Compra - ${name}`,
+            description: 'Checkout con selección de envío y método de pago',
+            elements: ['Dirección de entrega', 'Seleccionar método de pago', 'Resumen del pedido', 'Aplicar cupón', 'Confirmar y pagar'],
+            context: 'Conversión - Cierre de venta'
+        });
+    }
+
+    if (has('maps')) {
+        intermediate.push({
+            screen: `Búsqueda en el Mapa - ${name}`,
+            description: `Exploración geográfica con filtros para encontrar ${E.plural}`,
+            elements: ['Mapa con marcadores', 'Radio de búsqueda ajustable', 'Filtros por categoría/precio/rating', 'Lista de resultados paralela', 'Cómo llegar'],
+            context: 'Descubrimiento - Exploración por ubicación'
+        });
+    }
+
+    if (has('calendar') || has('appointments')) {
+        intermediate.push({
+            screen: `${E.verb.charAt(0).toUpperCase() + E.verb.slice(1)} ${capitalizeFirst(E.singular)} - ${name}`,
+            description: `Flujo de reserva paso a paso: fecha → horario → confirmación`,
+            elements: ['Selección de fecha en calendario', 'Horarios disponibles', 'Tipo de servicio', 'Datos adicionales', 'Confirmación con recordatorio'],
+            context: 'Flujo guiado - Reserva sin ambigüedad'
+        });
+        intermediate.push({
+            screen: `Vista Diaria / Semanal - ${name}`,
+            description: 'Agenda detallada con todos los compromisos del período',
+            elements: ['Timeline hora a hora', `${capitalizeFirst(E.plural)} del día`, 'Indicadores de duración', 'Estado de cada item', 'Navegación por fechas'],
+            context: 'Planificación - Gestión del tiempo detallada'
+        });
+    }
+
+    if (has('chat')) {
+        intermediate.push({
+            screen: `Mensajes - ${name}`,
+            description: 'Sistema de mensajería directa entre usuarios',
+            elements: ['Lista de conversaciones activas', 'Chat en tiempo real', 'Envío de archivos e imágenes', 'Estados de lectura', 'Búsqueda en mensajes'],
+            context: 'Comunicación - Mensajería instantánea'
+        });
+    }
+
+    if (has('video')) {
+        intermediate.push({
+            screen: `Reproductor - ${name}`,
+            description: 'Pantalla de reproducción de contenido multimedia',
+            elements: ['Player de video/audio', 'Controles (play, pausa, avanzar)', 'Selección de calidad', 'Pantalla completa', 'Subtítulos', 'Velocidad de reproducción'],
+            context: 'Consumo - Experiencia inmersiva de contenido'
+        });
+    }
+
+    if (has('photos')) {
+        intermediate.push({
+            screen: `Galería de Imágenes - ${name}`,
+            description: 'Exploración y gestión del contenido visual',
+            elements: ['Grid de imágenes', 'Vista ampliada con zoom', 'Cargar desde cámara o álbum', 'Edición básica (recortar, filtro)', 'Compartir y descargar'],
+            context: 'Media - Gestión visual del contenido'
+        });
+    }
+
+    if (has('delivery')) {
+        intermediate.push({
+            screen: `Seguimiento de Entrega - ${name}`,
+            description: 'Rastreo en tiempo real del estado del pedido',
+            elements: ['Mapa con posición del repartidor', 'Timeline de estados (Confirmado → Preparando → En camino → Entregado)', 'Datos del repartidor', 'Tiempo estimado', 'Contactar soporte'],
+            context: 'Post-compra - Transparencia y tranquilidad'
+        });
+    }
+
+    if (has('analytics') || has('reports')) {
+        intermediate.push({
+            screen: `Estadísticas - ${name}`,
+            description: `Panel de métricas y análisis de ${E.plural}`,
+            elements: ['Gráfico de tendencia (semanal/mensual)', 'Métricas clave con variación', 'Comparativa de períodos', 'Filtro de rango de fechas', 'Exportar reporte'],
+            context: 'Análisis - Datos para tomar mejores decisiones'
+        });
+    }
+
+    if (has('gamification')) {
+        intermediate.push({
+            screen: `Mis Logros - ${name}`,
+            description: 'Centro de gamificación con puntos, insignias y desafíos activos',
+            elements: ['Puntos acumulados y nivel actual', 'Insignias obtenidas y bloqueadas', 'Desafíos activos con progreso', 'Ranking de usuarios', 'Canjear recompensas'],
+            context: 'Engagement - Motivación y fidelización del usuario'
+        });
+    }
+
+    if (has('scanner')) {
+        intermediate.push({
+            screen: `Escáner - ${name}`,
+            description: 'Lector de códigos QR y barras integrado',
+            elements: ['Vista de cámara con visor de escaneo', 'Linterna', 'Cargar imagen desde galería', 'Historial de escaneos', 'Resultado con acciones'],
+            context: 'Utilidad - Captura rápida de datos'
+        });
+    }
+
+    if (has('kanban')) {
+        intermediate.push({
+            screen: `Detalle de ${capitalizeFirst(E.singular)} - ${name}`,
+            description: `Vista completa de una ${E.singular} con toda su información`,
+            elements: ['Estado y prioridad (editable)', 'Descripción detallada', 'Asignado a (con avatar)', 'Archivos adjuntos', 'Comentarios del equipo', 'Historial de cambios'],
+            context: `Detalle - Gestión profunda de una ${E.singular}`
+        });
+    }
+
+    if (has('team')) {
+        intermediate.push({
+            screen: `Equipo - ${name}`,
+            description: 'Gestión de miembros y permisos del equipo',
+            elements: ['Lista de miembros con roles', 'Invitar nuevo miembro', 'Actividad reciente por persona', 'Cambiar permisos', 'Eliminar del equipo'],
+            context: 'Colaboración - Administración del equipo'
+        });
+    }
+
+    if (has('timetracking')) {
+        intermediate.push({
+            screen: `Registro de Tiempo - ${name}`,
+            description: 'Cronómetro y registro manual de horas por actividad',
+            elements: ['Cronómetro con inicio/pausa/stop', 'Asignar a proyecto o tarea', 'Registro manual de horas', 'Resumen del día/semana', 'Exportar reporte de horas'],
+            context: 'Productividad - Control de tiempo trabajado'
+        });
+    }
+
+    if (has('inventory')) {
+        intermediate.push({
+            screen: `Inventario - ${name}`,
+            description: 'Control de stock y movimientos de productos',
+            elements: ['Lista de productos con stock', 'Indicador stock bajo', 'Registrar entrada/salida', 'Búsqueda y filtros', 'Alerta de reposición', 'Código de barras'],
+            context: 'Control - Gestión de existencias'
+        });
+    }
+
+    if (has('reviews')) {
+        intermediate.push({
+            screen: `Reseñas y Calificaciones - ${name}`,
+            description: `Opiniones de usuarios sobre ${E.plural}`,
+            elements: ['Rating general con distribución de estrellas', 'Lista de reseñas con filtros', 'Escribir y enviar reseña', 'Votar reseña útil', 'Respuesta del negocio'],
+            context: 'Social - Confianza y decisión de compra'
+        });
+    }
+
+    if (has('social')) {
+        intermediate.push({
+            screen: `Feed de Actividad - ${name}`,
+            description: 'Timeline de publicaciones de usuarios que el usuario sigue',
+            elements: ['Lista de publicaciones con imagen', 'Me gusta y comentar', 'Compartir publicación', 'Seguir autor', 'Filtrar por tipo de contenido'],
+            context: 'Social - Consumo de contenido de la comunidad'
+        });
+    }
+
+    if (has('subscription')) {
+        intermediate.push({
+            screen: `Planes de ${name}`,
+            description: 'Comparativa de planes y gestión de la suscripción actual',
+            elements: ['Tabla comparativa de planes', 'Plan actual resaltado', 'Beneficios exclusivos de cada plan', 'Cambiar plan', 'Historial de facturación'],
+            context: 'Monetización - Upsell y gestión de membresía'
+        });
+    }
+
+    if (has('ai')) {
+        intermediate.push({
+            screen: `Recomendaciones - ${name}`,
+            description: `Motor de sugerencias personalizadas basado en el comportamiento del usuario`,
+            elements: [`${capitalizeFirst(E.plural)} recomendados`, 'Por qué se recomienda este ítem', 'Descartar / Guardar para después', 'Actualizar preferencias', 'Ver más similares'],
+            context: 'IA - Personalización del contenido'
+        });
+    }
+
+    // Búsqueda siempre que no esté cubierta por mapa
+    if (!has('maps') || intermediate.length < 4) {
+        intermediate.push({
+            screen: `Buscar ${capitalizeFirst(E.plural)} - ${name}`,
+            description: `Motor de búsqueda y filtrado avanzado de ${E.plural}`,
+            elements: ['Campo de búsqueda con sugerencias', 'Filtros por atributos clave', `Resultados en lista o grid`, 'Ordenar por relevancia/fecha', 'Estado vacío con sugerencias'],
+            context: 'Discovery - Encontrar lo que se necesita rápido'
+        });
+    }
+
+    // Notificaciones
+    intermediate.push({
+        screen: `Notificaciones - ${name}`,
+        description: `Centro de alertas y avisos relevantes para el usuario`,
+        elements: ['Lista de notificaciones con ícono de tipo', 'Marcar como leído / todas leídas', 'Filtrar por categoría', 'Acción directa desde la notificación', 'Preferencias de notificación'],
+        context: 'Engagement - Mantener al usuario informado y activo'
+    });
+
+    // ── COMPLETE: características avanzadas ─────────────────────────────────
+    const complete = [];
+
+    if (has('analytics') || has('reports')) {
+        complete.push({
+            screen: `Análisis Avanzado - ${name}`,
+            description: 'Dashboard profesional con métricas profundas y tendencias históricas',
+            elements: ['Gráficos interactivos (línea, barra, dona)', 'Comparativa con período anterior', 'Proyecciones y predicciones', 'Filtros avanzados de segmento', 'Exportar PDF/Excel con un clic', 'Alertas automáticas por umbral'],
+            context: 'Analytics pro - Inteligencia de negocio'
+        });
+    }
+
+    if (has('ai')) {
+        complete.push({
+            screen: `IA Avanzada - ${name}`,
+            description: 'Funcionalidades de inteligencia artificial para automatizar decisiones',
+            elements: ['Sugerencias automáticas basadas en patrones', 'Clasificación automática de elementos', 'Detección de anomalías', 'Asistente conversacional (chatbot)', 'Ajustar nivel de automatización'],
+            context: 'IA avanzada - Automatización inteligente'
+        });
+    }
+
+    if (has('social') || has('reviews')) {
+        complete.push({
+            screen: `Comunidad - ${name}`,
+            description: 'Espacio social para la interacción entre usuarios',
+            elements: ['Feed público de la comunidad', 'Grupos temáticos', 'Eventos comunitarios', 'Trending y destacados', 'Crear publicación con medios', 'Menciones y hashtags'],
+            context: 'Social avanzado - Comunidad activa'
+        });
+    }
+
+    if (has('chat')) {
+        complete.push({
+            screen: `Canales de Comunicación - ${name}`,
+            description: 'Sistema de canales y grupos para comunicación estructurada',
+            elements: ['Canales públicos y privados', 'Hilos de conversación', 'Compartir archivos y pantalla', 'Reacciones y menciones', 'Buscar en toda la historia', 'Bots e integraciones'],
+            context: 'Comunicación avanzada - Estructura organizacional'
+        });
+    }
+
+    complete.push({
+        screen: `Configuración Avanzada - ${name}`,
+        description: 'Panel de control completo con todas las preferencias del usuario',
+        elements: ['Datos de perfil y avatar', 'Gestión de sesiones activas', 'Privacidad y visibilidad', 'Integraciones con servicios externos', 'Exportar mis datos', 'Eliminar cuenta'],
+        context: 'Control total - Personalización y seguridad'
+    });
+
+    complete.push({
+        screen: `Panel de Administración - ${name}`,
+        description: 'Herramientas para administradores del sistema',
+        elements: [`Gestión de usuarios y roles`, `Moderación de ${E.plural}`, 'Logs de actividad del sistema', 'Configuración global de la app', 'Reportes de uso y métricas', 'Permisos por nivel de acceso'],
+        context: 'Admin - Control total del sistema'
+    });
+
+    if (!has('chat')) {
+        complete.push({
+            screen: `Centro de Soporte - ${name}`,
+            description: 'Soporte multicanal para resolver problemas del usuario',
+            elements: ['Asistente virtual (chatbot)', 'FAQs dinámicas con búsqueda', 'Videotutoriales por tema', 'Abrir ticket de soporte', 'Estado de solicitudes anteriores'],
+            context: 'Soporte - Autoservicio y ayuda asistida'
+        });
+    }
+
+    complete.push({
+        screen: `Integraciones y API - ${name}`,
+        description: 'Conexión con herramientas y servicios del ecosistema del usuario',
+        elements: ['Apps conectadas (lista y estado)', 'Gestión de API keys', 'Configuración de webhooks', 'Historial de sincronización', 'Documentación rápida', 'Desconectar integración'],
+        context: 'Conectividad - Ecosistema de herramientas externas'
+    });
+
+    return { mvp, intermediate, complete };
+}
+
+// ====================
 // GENERATE FLOWS (COMPLETE VERSION)
 // ====================
-function generateFlows(name, category, appType = '') {
-    // Analizar arquitectura basada en tipo de app Y nombre del proyecto
+function generateFlows(name, category, appType = '', description = '') {
     const architecture = ScreenArchitecture.analyzeScreenStructure(appType, category, name);
-    
-    // Generar nombres dinámicos según categoría
-    const dynamicScreens = generateDynamicScreenNames(name, category);
-    
-    const languageWarning = `⚠️ IDIOMA: Todos los textos deben estar en ESPAÑOL. Ejemplos: "Iniciar Sesión" (no "Login"), "Buscar" (no "Search"), "Configuración" (no "Settings")`;
-    
-    const baseFlows = {
-        mvp: [
-            { screen: `Splash / Loading - ${name}`, description: `Pantalla inicial con logo de ${name} y carga de recursos`, elements: [`Logo de ${name} animado`, 'Progress indicator', 'Versión de app'], context: 'Primera impresión - Sin navegación visible', languageNote: languageWarning },
-            { screen: `Onboarding - ${name}`, description: `Introducción al valor de ${name} en 3-4 slides`, elements: ['Ilustraciones', 'Títulos impactantes', 'Dots de progreso', 'Skip button', 'CTA final'], context: 'Educación inicial - Usuario puede saltarlo' },
-            { screen: 'Login / Registro', description: 'Autenticación de usuarios', elements: ['Email input', 'Password input', 'Social login buttons', 'Forgot password link', 'Términos y condiciones'], context: 'Autenticación - Sin navegación principal' },
-            { screen: `${dynamicScreens.home} - ${name}`, description: `Vista principal de ${name}`, elements: [`Header con logo de ${name}`, 'Cards de contenido', 'Quick actions', 'Bottom navigation'], context: 'Pantalla principal - Navegación completa disponible' },
-            { screen: 'Perfil de Usuario', description: 'Configuración y datos del usuario', elements: ['Avatar', 'Datos personales', 'Preferencias', 'Logout button'], context: 'Gestión de cuenta - Accesible desde navegación principal' }
-        ],
-        intermediate: [
-            { screen: `${dynamicScreens.search} - ${name}`, description: `Sistema de búsqueda de ${dynamicScreens.contentType}`, elements: ['Search bar', 'Filtros básicos', 'Resultados en lista/grid', 'Historial reciente'], context: 'Discovery - Encontrar contenido' },
-            { screen: `${dynamicScreens.detail} - ${name}`, description: `Vista detallada de ${dynamicScreens.contentType}`, elements: ['Hero image', 'Información completa', 'Actions principales', 'Contenido relacionado'], context: 'Información detallada - Enfoque en un elemento' },
-            { screen: `${dynamicScreens.feed} - ${name}`, description: `${dynamicScreens.feedDescription} de ${name}`, elements: ['Posts/Items en scroll', 'Refresh pull', 'Filtros de contenido', 'Infinite scroll'], context: 'Consumo de contenido - Actualización continua' },
-            { screen: `Notificaciones - ${name}`, description: 'Centro de notificaciones', elements: ['Lista de notificaciones', 'Filtros por tipo', 'Mark as read', 'Settings rápidos'], context: 'Centro de actividad - Gestión de notificaciones' },
-            { screen: `Configuración - ${name}`, description: 'Ajustes y preferencias', elements: ['Sections organizadas', 'Preferencias de app', 'Notificaciones', 'Privacidad', 'Cuenta'], context: 'Personalización - Ajustes del usuario' },
-            { screen: `${dynamicScreens.saved} - ${name}`, description: `${dynamicScreens.contentType} guardados`, elements: ['Lista de guardados', 'Organización por categorías', 'Quick access', 'Opciones de compartir'], context: 'Contenido curado - Acceso rápido' },
-            { screen: `${dynamicScreens.activity} - ${name}`, description: `Historial de ${dynamicScreens.activityType}`, elements: ['Timeline de actividad', 'Filtros temporales', 'Estadísticas básicas', 'Clear history'], context: 'Seguimiento - Registro de acciones' },
-            { screen: `Ayuda / FAQ - ${name}`, description: 'Centro de soporte básico', elements: ['Preguntas frecuentes', 'Search en FAQs', 'Contact support', 'Video tutoriales'], context: 'Soporte - Ayuda al usuario' }
-        ],
-        complete: [
-            { screen: `${dynamicScreens.search} Avanzada - ${name}`, description: `Motor de búsqueda completo de ${dynamicScreens.contentType} con IA`, elements: ['Search bar con NLP', 'Filtros avanzados', 'Voice search', 'Visual search', 'Saved searches', 'Recommendations'], context: 'Discovery avanzado - Búsqueda inteligente' },
-            { screen: `${dynamicScreens.detail} Detallada - ${name}`, description: `Información completa de ${dynamicScreens.contentType} con interacciones`, elements: ['Hero media 360°', 'AR preview', 'Reviews verificados', 'Comparador', 'Share suite', 'Related content'], context: 'Detalle inmersivo - Experiencia completa' },
-            { screen: `${dynamicScreens.create} - ${name}`, description: `Herramientas para ${dynamicScreens.createAction}`, elements: ['Form builder', 'Media upload', 'Rich text editor', 'Preview', 'Autosave', 'Publish/Draft', 'Collaborate'], context: 'Creación - Herramientas profesionales' },
-            { screen: `${dynamicScreens.messaging} - ${name}`, description: 'Sistema de mensajería en tiempo real', elements: ['Lista de conversaciones', 'Chat interface', 'Media sharing', 'Reactions', 'Read receipts', 'Group chats', 'Search'], context: 'Comunicación - Mensajería directa' },
-            { screen: `Centro de Notificaciones Pro - ${name}`, description: 'Gestión inteligente de notificaciones', elements: ['Smart grouping', 'Scheduled digest', 'Channel preferences', 'Snooze', 'Priority inbox', 'Actions rápidas'], context: 'Notificaciones avanzadas - Control total' },
-            { screen: `${dynamicScreens.analytics} - ${name}`, description: `Métricas y estadísticas de ${dynamicScreens.analyticsType}`, elements: ['Usage dashboard', 'Goal tracking', 'Charts interactivos', 'Comparativas', 'Reports exportables', 'Insights AI'], context: 'Analytics - Métricas y tendencias' },
-            { screen: `${dynamicScreens.social} - ${name}`, description: 'Centro de interacciones sociales', elements: ['Following/Followers', 'Activity feed', 'Grupos', 'Events', 'Sharing', 'Mentions', 'Trending'], context: 'Social - Conexión con comunidad' },
-            { screen: `Configuración Avanzada - ${name}`, description: 'Panel de control completo', elements: ['Settings sections', 'Privacy center', 'Integrations', 'API keys', 'Export data', 'Account health', 'Theme customizer'], context: 'Control avanzado - Configuración total' },
-            { screen: `${dynamicScreens.library} - ${name}`, description: `Organización de ${dynamicScreens.contentType}`, elements: ['Collections', 'Tags', 'Folders', 'Sort/Filter options', 'Bulk actions', 'Search in library'], context: 'Organización - Gestión de contenido' },
-            { screen: `${dynamicScreens.calendar} - ${name}`, description: `Gestión de ${dynamicScreens.calendarType}`, elements: ['Calendar view', 'Event creation', 'Reminders', 'Sync options', 'Recurring events', 'Agenda view'], context: 'Planificación - Gestión temporal' },
-            { screen: `Centro de Ayuda Pro - ${name}`, description: 'Soporte completo multicanal', elements: ['AI chatbot', 'FAQs dinámicas', 'Video tutorials', 'Live chat', 'Ticket system', 'Community forum', 'Knowledge base'], context: 'Soporte premium - Ayuda completa' },
-            { screen: `${dynamicScreens.admin} - ${name}`, description: `Panel de ${dynamicScreens.adminType}`, elements: ['User management', 'Content moderation', 'Analytics dashboard', 'Settings globales', 'Reports', 'Permissions'], context: 'Administración - Control del sistema' },
-            { screen: `Integraciones / API - ${name}`, description: 'Conexión con servicios externos', elements: ['Connected apps', 'API configuration', 'Webhooks', 'OAuth connections', 'Sync status', 'Logs'], context: 'Conectividad - Integración externa' }
-        ]
-    };
 
-    // Enriquecer cada pantalla con arquitectura
+    let baseFlows;
+
+    if (description && description.trim().length > 20) {
+        // Usar generación basada en descripción (pantallas específicas al proyecto)
+        baseFlows = generateDescriptionDrivenFlows(name, category, description);
+    } else {
+        // Fallback: generación por categoría cuando no hay descripción
+        const dynamicScreens = generateDynamicScreenNames(name, category);
+        baseFlows = {
+            mvp: [
+                { screen: `Carga Inicial - ${name}`, description: `Pantalla de arranque con identidad de ${name}`, elements: [`Logo animado de ${name}`, 'Indicador de carga', 'Versión de la app'], context: 'Primera impresión - Sin navegación' },
+                { screen: `Bienvenida - ${name}`, description: `Presentación del valor de ${name}`, elements: ['3 slides de valor', 'Indicadores de progreso', 'Botón Saltar'], context: 'Educación inicial' },
+                { screen: 'Inicio de Sesión / Registro', description: 'Autenticación de usuarios', elements: ['Registro con correo', 'Inicio de sesión', 'Google/Apple', 'Recuperar contraseña'], context: 'Autenticación' },
+                { screen: `${dynamicScreens.home} - ${name}`, description: `Pantalla principal de ${name}`, elements: [`Header con logo`, 'Contenido principal', 'Acciones rápidas', 'Navegación inferior'], context: 'Pantalla principal' },
+                { screen: `Mis ${dynamicScreens.contentType} - ${name}`, description: `Listado de ${dynamicScreens.contentType}`, elements: ['Lista de elementos', 'Búsqueda', 'Filtros', 'Botón crear'], context: 'Gestión principal' }
+            ],
+            intermediate: [
+                { screen: `Buscar ${dynamicScreens.contentType} - ${name}`, description: `Búsqueda y filtrado de ${dynamicScreens.contentType}`, elements: ['Búsqueda', 'Filtros avanzados', 'Resultados', 'Ordenar'], context: 'Discovery' },
+                { screen: `${dynamicScreens.detail} - ${name}`, description: `Vista detallada de ${dynamicScreens.contentType}`, elements: ['Imagen principal', 'Información completa', 'Acciones', 'Contenido relacionado'], context: 'Detalle' },
+                { screen: `${dynamicScreens.create} - ${name}`, description: `Crear nuevo ${dynamicScreens.contentType}`, elements: ['Formulario', 'Validación', 'Adjuntos', 'Guardar'], context: 'Creación' },
+                { screen: `Estadísticas - ${name}`, description: 'Métricas y análisis de uso', elements: ['Gráficos', 'Métricas clave', 'Período', 'Exportar'], context: 'Análisis' },
+                { screen: `${dynamicScreens.activity} - ${name}`, description: `Historial de ${dynamicScreens.activityType}`, elements: ['Timeline', 'Filtros temporales', 'Estadísticas'], context: 'Historial' },
+                { screen: `Notificaciones - ${name}`, description: 'Alertas y avisos', elements: ['Lista', 'Marcar leído', 'Filtros por tipo', 'Acciones directas'], context: 'Engagement' },
+                { screen: `${dynamicScreens.saved} - ${name}`, description: `${dynamicScreens.contentType} guardados`, elements: ['Lista de guardados', 'Categorías', 'Búsqueda', 'Compartir'], context: 'Guardados' },
+                { screen: `${dynamicScreens.messaging} - ${name}`, description: 'Mensajería integrada', elements: ['Conversaciones', 'Chat', 'Archivos', 'Búsqueda'], context: 'Comunicación' }
+            ],
+            complete: [
+                { screen: `Análisis Avanzado - ${name}`, description: 'Dashboard con métricas profundas', elements: ['Gráficos interactivos', 'Comparativas', 'Predicciones', 'Exportar'], context: 'Analytics pro' },
+                { screen: `${dynamicScreens.social} - ${name}`, description: 'Interacciones sociales', elements: ['Feed social', 'Seguidores', 'Grupos', 'Tendencias'], context: 'Social' },
+                { screen: `Comunidad - ${name}`, description: 'Espacio comunitario', elements: ['Posts', 'Grupos temáticos', 'Eventos', 'Destacados'], context: 'Comunidad' },
+                { screen: `Configuración Avanzada - ${name}`, description: 'Control total de preferencias', elements: ['Perfil', 'Privacidad', 'Integraciones', 'Exportar datos'], context: 'Configuración' },
+                { screen: `Panel de Administración - ${name}`, description: 'Herramientas para administradores', elements: ['Usuarios', 'Moderación', 'Logs', 'Reportes'], context: 'Admin' },
+                { screen: `Centro de Soporte - ${name}`, description: 'Soporte multicanal', elements: ['Chatbot', 'FAQs', 'Tickets', 'Videotutoriales'], context: 'Soporte' },
+                { screen: `Integraciones - ${name}`, description: 'Conexión con servicios externos', elements: ['Apps conectadas', 'API keys', 'Webhooks', 'Logs'], context: 'Conectividad' }
+            ]
+        };
+    }
+
+    // Enriquecer cada pantalla con datos de arquitectura
     Object.keys(baseFlows).forEach(tier => {
         if (tier !== '_architecture') {
-            baseFlows[tier] = baseFlows[tier].map((screen, index) => 
+            baseFlows[tier] = baseFlows[tier].map((screen, index) =>
                 ScreenArchitecture.enrichScreenData(screen, index, baseFlows[tier].length, architecture)
             );
         }
     });
-    
-    // Agregar metadata de arquitectura
-    baseFlows._architecture = architecture;
 
+    baseFlows._architecture = architecture;
     return baseFlows;
 }
 
